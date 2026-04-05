@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analisador de PDF Condomínio</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6; }
+        .card { border: 1px solid #ddd; padding: 1.5rem; border-radius: 8px; margin-bottom: 2rem; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        h1, h2 { color: #333; }
+        button { background-color: #007bff; color: white; border: none; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        input[type="text"] { padding: 0.5rem; border: 1px solid #ccc; border-radius: 4px; width: 250px; }
+        ul { list-style: none; padding: 0; }
+        li { display: flex; justify-content: space-between; align-items: center; padding: 0.5rem; border-bottom: 1px solid #eee; }
+        li:last-child { border-bottom: none; }
+        .delete-btn { background-color: #dc3545; font-size: 0.8rem; }
+        .delete-btn:hover { background-color: #c82333; }
+    </style>
+</head>
+<body>
+    <h1>Analisador de PDF Condomínio</h1>
+
+    <div class="card">
+        <h2>Processar PDF</h2>
+        <form id="uploadForm">
+            <input type="file" id="pdfFile" accept=".pdf" required>
+            <button type="submit">Enviar e Gerar Excel</button>
+        </form>
+        <p id="uploadStatus"></p>
+    </div>
+
+    <div class="card">
+        <h2>Gerenciar Lista de Milionários</h2>
+        <div style="margin-bottom: 1rem;">
+            <input type="text" id="novoMilionario" placeholder="Nome do devedor">
+            <button onclick="adicionarMilionario()">Adicionar</button>
+        </div>
+        <ul id="listaMilionarios"></ul>
+    </div>
+
+    <script>
+        // Carregar milionários ao iniciar
+        async function carregarMilionarios() {
+            const resp = await fetch('/milionarios');
+            const data = await resp.json();
+            const lista = document.getElementById('listaMilionarios');
+            lista.innerHTML = '';
+            data.forEach(nome => {
+                const li = document.createElement('li');
+                li.innerHTML = `
+                    <span>${nome}</span>
+                    <button class="delete-btn" onclick="removerMilionario('${nome}')">Remover</button>
+                `;
+                lista.appendChild(li);
+            });
+        }
+
+        async function adicionarMilionario() {
+            const input = document.getElementById('novoMilionario');
+            const nome = input.value.trim();
+            if (!nome) return;
+
+            const resp = await fetch('/milionarios', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nome })
+            });
+            
+            if (resp.ok) {
+                input.value = '';
+                carregarMilionarios();
+            }
+        }
+
+        async function removerMilionario(nome) {
+            const resp = await fetch(`/milionarios/${encodeURIComponent(nome)}`, {
+                method: 'DELETE'
+            });
+            if (resp.ok) {
+                carregarMilionarios();
+            }
+        }
+
+        document.getElementById('uploadForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const fileInput = document.getElementById('pdfFile');
+            const status = document.getElementById('uploadStatus');
+            
+            if (fileInput.files.length === 0) return;
+
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            status.textContent = 'Processando...';
+            
+            try {
+                const resp = await fetch('/analisar', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (resp.ok) {
+                    const blob = await resp.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'analise_condominio.xlsx';
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    status.textContent = 'Sucesso! O download deve começar em breve.';
+                } else {
+                    const error = await resp.json();
+                    status.textContent = 'Erro: ' + (error.detail || 'Falha ao processar PDF');
+                }
+            } catch (err) {
+                status.textContent = 'Erro de conexão.';
+            }
+        };
+
+        carregarMilionarios();
+    </script>
+</body>
+</html>
